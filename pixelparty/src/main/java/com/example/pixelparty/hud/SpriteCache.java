@@ -9,11 +9,16 @@ import net.minecraft.util.Identifier;
 
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 public final class SpriteCache {
-    public record Sprite(Identifier id, int width, int height) {}
+    public record Sprite(Identifier id, int width, int height) {
+        public boolean isValid() {
+            return id != null && width > 0 && height > 0;
+        }
+    }
 
     private static final Map<Identifier, Sprite> CACHE = new HashMap<>();
     private static final Sprite NONE = new Sprite(null, 0, 0);
@@ -21,7 +26,7 @@ public final class SpriteCache {
     private SpriteCache() {}
 
     public static Sprite resolve(Pokemon pokemon) {
-        String name = pokemon.getSpecies().getResourceIdentifier().getPath();
+        String name = pokemon.getSpecies().getResourceIdentifier().getPath().toLowerCase(Locale.ROOT);
         int dex = pokemon.getSpecies().getNationalPokedexNumber();
         boolean shiny = pokemon.getShiny();
 
@@ -31,9 +36,11 @@ public final class SpriteCache {
 
         for (String c : candidates) {
             Sprite s = load(c);
-            if (s != null) return s;
+            if (s != null && s.isValid()) return s;
         }
-        return load("missing");
+
+        Sprite missing = load("missing");
+        return (missing != null && missing.isValid()) ? missing : NONE;
     }
 
     private static Sprite load(String path) {
@@ -48,6 +55,10 @@ public final class SpriteCache {
         }
 
         try (InputStream in = res.get().getInputStream(); NativeImage img = NativeImage.read(in)) {
+            if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
+                CACHE.put(id, NONE);
+                return null;
+            }
             Sprite s = new Sprite(id, img.getWidth(), img.getHeight());
             CACHE.put(id, s);
             return s;
