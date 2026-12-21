@@ -9,6 +9,8 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.List;
 
 public final class PartyHudRenderer {
@@ -25,6 +27,7 @@ public final class PartyHudRenderer {
     private static final int DARK = 0xFF1E1E1E;
     private static final int GREY = 0xFF6B6B6B;
     private static final int PANEL_BG = 0xA0000000;
+    private static final int SELECTED_COLOR = 0xFFFFD54F;
 
     private PartyHudRenderer() {}
 
@@ -35,19 +38,57 @@ public final class PartyHudRenderer {
 
         ClientParty party = CobblemonClient.INSTANCE.getStorage().getParty();
         List<Pokemon> slots = party.getSlots();
+        int selectedIndex = resolveSelectedSlot(slots.size());
 
         int total = 6 * SLOT_H;
         int startY = (mc.getWindow().getScaledHeight() - total) / 2;
 
         for (int i = 0; i < 6; i++) {
             Pokemon p = i < slots.size() ? slots.get(i) : null;
-            int cx = MARGIN_X + RADIUS;
+            boolean selected = (p != null && i == selectedIndex);
+            int cx = MARGIN_X + RADIUS + (selected ? 4 : 0);
             int cy = startY + i * SLOT_H + SLOT_H / 2;
-            drawSlot(ctx, mc.textRenderer, p, cx, cy);
+            drawSlot(ctx, mc.textRenderer, p, cx, cy, selected);
         }
     }
 
-    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy) {
+    private static int resolveSelectedSlot(int partySize) {
+        if (partySize <= 0) return -1;
+        try {
+            Class<?> overlayClass = Class.forName("com.cobblemon.mod.common.client.gui.PartyOverlay");
+            Object instance = null;
+            try {
+                Field instField = overlayClass.getField("INSTANCE");
+                instance = instField.get(null);
+            } catch (NoSuchFieldException ignored) {}
+
+            // Intenta métodos comunes en Cobblemon
+            for (String name : new String[]{"getSelectedIndex", "getSelectedSlot", "getCurrentSlot"}) {
+                try {
+                    Method m = overlayClass.getMethod(name);
+                    Object res = m.invoke(instance);
+                    if (res instanceof Integer idx && idx >= 0 && idx < partySize) {
+                        return idx;
+                    }
+                } catch (NoSuchMethodException ignored) {}
+            }
+
+            // Intenta campos comunes en Cobblemon
+            for (String fieldName : new String[]{"selectedIndex", "selectedSlot", "currentSlot"}) {
+                try {
+                    Field f = overlayClass.getDeclaredField(fieldName);
+                    f.setAccessible(true);
+                    Object res = f.get(instance);
+                    if (res instanceof Integer idx && idx >= 0 && idx < partySize) {
+                        return idx;
+                    }
+                } catch (NoSuchFieldException ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy, boolean selected) {
         if (p == null) {
             drawBall(ctx, cx, cy, RADIUS, true);
             return;
@@ -55,7 +96,21 @@ public final class PartyHudRenderer {
 
         int px = cx + RADIUS - 4;
         int py = cy - PANEL_H / 2;
-        ctx.fill(px, py, px + PANEL_W + 4, py + PANEL_H, PANEL_BG);
+        int panelRight = px + PANEL_W + 4;
+        int panelBottom = py + PANEL_H;
+
+        ctx.fill(px, py, panelRight, panelBottom, selected ? 0xC8241E08 : PANEL_BG);
+
+        if (selected) {
+            // Borde dorado alrededor del panel
+            ctx.fill(px - 1, py - 1, panelRight + 1, py, SELECTED_COLOR);
+            ctx.fill(px - 1, panelBottom, panelRight + 1, panelBottom + 1, SELECTED_COLOR);
+            ctx.fill(px - 1, py, px, panelBottom, SELECTED_COLOR);
+            ctx.fill(panelRight, py, panelRight + 1, panelBottom, SELECTED_COLOR);
+
+            // Flecha indicadora a la izquierda del slot
+            ctx.drawText(font, "▶", cx - RADIUS - 11, cy - 4, SELECTED_COLOR, true);
+        }
 
         drawBall(ctx, cx, cy, RADIUS, false);
         drawSprite(ctx, font, p, cx, cy);
@@ -95,7 +150,7 @@ public final class PartyHudRenderer {
 
     private static void drawSprite(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy) {
         SpriteCache.Sprite s = SpriteCache.resolve(p);
-        if (s == null) {
+        if (s == null || s.id() == null) {
             ctx.drawCenteredTextWithShadow(font, "?", cx, cy - 4, 0xFFFFFFFF);
             return;
         }
