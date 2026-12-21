@@ -33,7 +33,7 @@ public final class PartyHudRenderer {
         if (mc.player == null || mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud()) return;
         if (CobblemonClient.INSTANCE.getBattle() != null) return;
 
-        ClientParty party = CobblemonClient.INSTANCE.getStorage().getMyParty();
+        ClientParty party = CobblemonClient.INSTANCE.getStorage().getParty();
         List<Pokemon> slots = party.getSlots();
 
         int total = 6 * SLOT_H;
