@@ -1,0 +1,36 @@
+name: Build Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pixelparty
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Compilar .jar
+        run: gradle build
+
+      - name: Guardar .jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixelparty-jar
+          path: pixelparty/build/libs/*.jar
