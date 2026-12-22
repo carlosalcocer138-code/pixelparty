@@ -4,16 +4,22 @@ import com.cobblemon.mod.common.client.CobblemonClient;
 import com.cobblemon.mod.common.client.storage.ClientParty;
 import com.cobblemon.mod.common.pokemon.Gender;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 
 public final class PartyHudRenderer {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("pixelparty");
+    private static boolean loggedReflectionMiss = false;
 
     private static final int MARGIN_X = 4;
     private static final int SLOT_H = 34;
@@ -40,9 +46,13 @@ public final class PartyHudRenderer {
         List<Pokemon> slots = party.getSlots();
         int selectedIndex = resolveSelectedSlot(slots.size());
 
+        // Marcador temporal para confirmar que HudRenderCallback sí se dibuja
+        ctx.drawText(mc.textRenderer, "PP idx=" + selectedIndex, mc.getWindow().getScaledWidth() - 70, 6, SELECTED_COLOR, true);
+
         int total = 6 * SLOT_H;
         int startY = (mc.getWindow().getScaledHeight() - total) / 2;
 
+        RenderSystem.enableBlend();
         for (int i = 0; i < 6; i++) {
             Pokemon p = i < slots.size() ? slots.get(i) : null;
             boolean selected = (p != null && i == selectedIndex);
@@ -62,7 +72,6 @@ public final class PartyHudRenderer {
                 instance = instField.get(null);
             } catch (NoSuchFieldException ignored) {}
 
-            // Intenta métodos comunes en Cobblemon
             for (String name : new String[]{"getSelectedIndex", "getSelectedSlot", "getCurrentSlot"}) {
                 try {
                     Method m = overlayClass.getMethod(name);
@@ -73,7 +82,6 @@ public final class PartyHudRenderer {
                 } catch (NoSuchMethodException ignored) {}
             }
 
-            // Intenta campos comunes en Cobblemon
             for (String fieldName : new String[]{"selectedIndex", "selectedSlot", "currentSlot"}) {
                 try {
                     Field f = overlayClass.getDeclaredField(fieldName);
@@ -84,8 +92,13 @@ public final class PartyHudRenderer {
                     }
                 } catch (NoSuchFieldException ignored) {}
             }
-        } catch (Throwable ignored) {}
-        return 0;
+        } catch (Throwable t) {
+            if (!loggedReflectionMiss) {
+                loggedReflectionMiss = true;
+                LOGGER.warn("No se pudo leer el índice de PartyOverlay de Cobblemon, usando PartySelection", t);
+            }
+        }
+        return PartySelection.getSelectedIndex(partySize);
     }
 
     private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy, boolean selected) {
@@ -102,13 +115,10 @@ public final class PartyHudRenderer {
         ctx.fill(px, py, panelRight, panelBottom, selected ? 0xC8241E08 : PANEL_BG);
 
         if (selected) {
-            // Borde dorado alrededor del panel
             ctx.fill(px - 1, py - 1, panelRight + 1, py, SELECTED_COLOR);
             ctx.fill(px - 1, panelBottom, panelRight + 1, panelBottom + 1, SELECTED_COLOR);
             ctx.fill(px - 1, py, px, panelBottom, SELECTED_COLOR);
             ctx.fill(panelRight, py, panelRight + 1, panelBottom, SELECTED_COLOR);
-
-            // Flecha indicadora a la izquierda del slot
             ctx.drawText(font, "▶", cx - RADIUS - 11, cy - 4, SELECTED_COLOR, true);
         }
 
