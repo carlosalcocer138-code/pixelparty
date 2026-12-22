@@ -1,41 +1,51 @@
 package com.example.pixelparty.hud;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 public final class PartySelection {
 
+    private static final String CATEGORY = "category.pixelparty";
+
+    private static KeyBinding moveUpKey;
+    private static KeyBinding moveDownKey;
     private static int selectedIndex = 0;
-    private static boolean upWasDown = false;
-    private static boolean downWasDown = false;
 
     private PartySelection() {}
 
     public static void init() {
+        moveUpKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.pixelparty.up",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_UP,
+                CATEGORY
+        ));
+
+        moveDownKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.pixelparty.down",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_DOWN,
+                CATEGORY
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(PartySelection::tick);
     }
 
     private static void tick(MinecraftClient client) {
         if (client.player == null || client.currentScreen != null) {
-            upWasDown = false;
-            downWasDown = false;
             return;
         }
 
-        long window = client.getWindow().getHandle();
-        boolean upDown = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_UP) == GLFW.GLFW_PRESS;
-        boolean downDown = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_DOWN) == GLFW.GLFW_PRESS;
-
-        if (upDown && !upWasDown) {
+        while (moveUpKey.wasPressed()) {
             selectedIndex--;
         }
-        if (downDown && !downWasDown) {
+        while (moveDownKey.wasPressed()) {
             selectedIndex++;
         }
-
-        upWasDown = upDown;
-        downWasDown = downDown;
     }
 
     public static int getSelectedIndex(int partySize) {
