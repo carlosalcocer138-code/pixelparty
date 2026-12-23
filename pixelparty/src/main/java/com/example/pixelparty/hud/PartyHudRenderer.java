@@ -16,24 +16,26 @@ import java.util.List;
 
 public final class PartyHudRenderer {
 
-    private static final int MARGIN_X = 8;
-    private static final int SLOT_GAP = 4;
-    private static final int CARD_W = 132;
-    private static final int CARD_H = 30;
-    private static final int ICON_BOX = 26;
-    private static final int SPRITE_SIZE = 28;
+    private static final int BACKING_W = 24;
+    private static final int SLOT_H = 38;
+    private static final int BALL_R = 16;
+    private static final int PANEL_H = 30;
+    private static final int PANEL_W = 132;
+    private static final int CHAMFER = 7;
+    private static final int SPRITE_SIZE = 32;
 
-    // Paleta oscura minimalista estilo consola moderna
-    private static final int BG_IDLE = 0xB810141A;
-    private static final int BG_ACTIVE = 0xDC16202A;
-    private static final int ICON_BG_IDLE = 0xCC181E27;
-    private static final int ICON_BG_ACTIVE = 0xEE1C2B38;
-    private static final int BORDER_IDLE = 0x55FFFFFF;
-    private static final int ACCENT = 0xFF38BDF8;
-    private static final int EMPTY_BG = 0x5510141A;
-    private static final int EMPTY_BORDER = 0x33FFFFFF;
-    private static final int TEXT_MAIN = 0xFFF8FAFC;
-    private static final int TEXT_SUB = 0xFFB0BAC5;
+    // Paleta estilo Pixelmon
+    private static final int BACKING_BLACK = 0xD8141619;
+    private static final int PANEL_FILL = 0xB86A6E73;
+    private static final int PANEL_FILL_ACTIVE = 0xD87D8288;
+    private static final int PANEL_BORDER = 0xE622252A;
+    private static final int PANEL_BORDER_ACTIVE = 0xFFFACC15;
+    private static final int TEXT_MAIN = 0xFFFFFFFF;
+    private static final int TEXT_SUB = 0xFFE5E7EB;
+    private static final int MALE_COLOR = 0xFF38BDF8;
+    private static final int FEMALE_COLOR = 0xFFF472B6;
+    private static final int EMPTY_RING = 0x661C1F24;
+    private static final int EMPTY_FILL = 0x552A2E35;
 
     private PartyHudRenderer() {}
 
@@ -46,16 +48,20 @@ public final class PartyHudRenderer {
         List<Pokemon> slots = party.getSlots();
         int selectedIndex = resolveSelectedSlot(slots.size());
 
-        int totalH = 6 * CARD_H + 5 * SLOT_GAP;
+        int totalH = 6 * SLOT_H;
         int startY = (mc.getWindow().getScaledHeight() - totalH) / 2;
 
         RenderSystem.enableBlend();
+
+        // Columna negra vertical de fondo (como en el diseño de referencia)
+        ctx.fill(0, startY - 6, BACKING_W, startY + totalH + 6, BACKING_BLACK);
+
         for (int i = 0; i < 6; i++) {
             Pokemon p = i < slots.size() ? slots.get(i) : null;
             boolean selected = (p != null && i == selectedIndex);
-            int x = MARGIN_X + (selected ? 5 : 0);
-            int y = startY + i * (CARD_H + SLOT_GAP);
-            drawSlot(ctx, mc.textRenderer, p, x, y, selected);
+            int cx = 18 + (selected ? 3 : 0);
+            int cy = startY + i * SLOT_H + SLOT_H / 2;
+            drawSlot(ctx, mc.textRenderer, p, cx, cy, selected);
         }
     }
 
@@ -93,84 +99,113 @@ public final class PartyHudRenderer {
         return PartySelection.getSelectedIndex(partySize);
     }
 
-    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int x, int y, boolean selected) {
+    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy, boolean selected) {
         if (p == null) {
-            // Slot vacío compacto y discreto
-            int ex = x;
-            int ey = y + (CARD_H - 18) / 2;
-            ctx.fill(ex, ey, ex + 18, ey + 18, EMPTY_BG);
-            drawRectBorder(ctx, ex, ey, ex + 18, ey + 18, EMPTY_BORDER);
-            ctx.fill(ex + 6, ey + 8, ex + 12, ey + 10, 0x33FFFFFF);
+            drawEmptyBall(ctx, cx, cy, BALL_R - 2);
             return;
         }
 
-        int right = x + CARD_W;
-        int bottom = y + CARD_H;
+        int panelLeft = cx + 4;
+        int panelTop = cy - PANEL_H / 2;
+        int panelRight = panelLeft + PANEL_W;
+        int panelBottom = panelTop + PANEL_H;
 
-        // Sombra suave
-        ctx.fill(x + 1, y + 1, right + 1, bottom + 1, 0x44000000);
-        // Fondo principal
-        ctx.fill(x, y, right, bottom, selected ? BG_ACTIVE : BG_IDLE);
-        // Borde fino
-        drawRectBorder(ctx, x, y, right, bottom, selected ? ACCENT : BORDER_IDLE);
+        int fill = selected ? PANEL_FILL_ACTIVE : PANEL_FILL;
+        int border = selected ? PANEL_BORDER_ACTIVE : PANEL_BORDER;
 
-        // Barra vertical de selección en el borde izquierdo
-        if (selected) {
-            ctx.fill(x, y, x + 3, bottom, ACCENT);
-        }
+        // Placa gris con esquina derecha superior recortada en diagonal (chaflán)
+        drawChamferedPanel(ctx, panelLeft, panelTop, panelRight, panelBottom, CHAMFER, fill, border);
 
-        // Contenedor del icono
-        int iconX = x + 4;
-        int iconY = y + (CARD_H - ICON_BOX) / 2;
-        ctx.fill(iconX, iconY, iconX + ICON_BOX, iconY + ICON_BOX, selected ? ICON_BG_ACTIVE : ICON_BG_IDLE);
-        drawSprite(ctx, font, p, iconX + ICON_BOX / 2, iconY + ICON_BOX / 2);
+        // Pokébola circular a la izquierda (roja arriba, blanca abajo)
+        drawPokeball(ctx, cx, cy, BALL_R, selected);
 
-        // Zona de texto (bien separada del icono, sin nada encimado)
-        int tx = iconX + ICON_BOX + 6;
+        // Sprite del Pokémon encima de la Pokébola
+        drawSprite(ctx, font, p, cx, cy);
 
+        // Texto: Nombre + Género
+        int tx = cx + BALL_R + 6;
         String name = p.getSpecies().getTranslatedName().getString();
         int nameX = tx;
         if (p.getShiny()) {
-            ctx.drawText(font, "★", nameX, y + 4, 0xFFFACC15, true);
+            ctx.drawText(font, "★", nameX, panelTop + 5, 0xFFFACC15, true);
             nameX += font.getWidth("★") + 2;
         }
-        ctx.drawText(font, name, nameX, y + 4, TEXT_MAIN, true);
+        ctx.drawText(font, name, nameX, panelTop + 5, TEXT_MAIN, true);
 
         Gender g = p.getGender();
-        int genderX = nameX + font.getWidth(name) + 3;
+        int genderX = nameX + font.getWidth(name) + 4;
         if (g == Gender.MALE) {
-            ctx.drawText(font, "♂", genderX, y + 4, 0xFF60A5FA, true);
+            ctx.drawText(font, "♂", genderX, panelTop + 5, MALE_COLOR, true);
         } else if (g == Gender.FEMALE) {
-            ctx.drawText(font, "♀", genderX, y + 4, 0xFFF472B6, true);
+            ctx.drawText(font, "♀", genderX, panelTop + 5, FEMALE_COLOR, true);
         }
 
-        // Nivel a la derecha arriba (pequeño)
+        // Texto inferior: Lvl: X HP: Y/Z
         int hp = p.getCurrentHealth();
         int max = Math.max(1, p.getMaxHealth());
-        String lvl = "Nv." + p.getLevel();
-        ctx.getMatrices().push();
-        ctx.getMatrices().scale(0.75f, 0.75f, 1f);
-        int lvlW = font.getWidth(lvl);
-        ctx.drawText(font, lvl, (int) ((right - 6) / 0.75f) - lvlW, (int) ((y + 5) / 0.75f), TEXT_SUB, true);
-        ctx.drawText(font, hp + "/" + max + " HP", (int) (tx / 0.75f), (int) ((y + 15) / 0.75f), TEXT_SUB, true);
-        ctx.getMatrices().pop();
-
-        // Barra de HP limpia y continua
-        int barX = tx;
-        int barY = y + CARD_H - 6;
-        int barW = right - tx - 6;
-        float ratio = Math.max(0f, Math.min(1f, (float) hp / max));
-        int hpColor = ratio > 0.5f ? 0xFF34D399 : ratio > 0.2f ? 0xFFFACC15 : 0xFFEF4444;
-
-        ctx.fill(barX, barY, barX + barW, barY + 3, 0xFF1E293B);
-        ctx.fill(barX, barY, barX + (int) (barW * ratio), barY + 3, hpColor);
+        String info = "Lvl: " + p.getLevel() + " HP: " + hp + "/" + max;
+        ctx.drawText(font, info, tx, panelTop + 17, TEXT_SUB, true);
     }
 
-    private static void drawRectBorder(DrawContext ctx, int x1, int y1, int x2, int y2, int color) {
-        ctx.fill(x1, y1, x2, y1 + 1, color);
-        ctx.fill(x1, y2 - 1, x2, y2, color);
-        ctx.fill(x1, y1, x1 + 1, y2, color);
-        ctx.fill(x2 - 1, y1, x2, y2, color);
+    private static void drawChamferedPanel(DrawContext ctx, int x1, int y1, int x2, int y2, int cut, int fill, int border) {
+        int h = y2 - y1;
+        for (int dy = 0; dy < h; dy++) {
+            int rowY = y1 + dy;
+            int rightX = dy < cut ? (x2 - (cut - dy)) : x2;
+
+            // Relleno de la fila
+            ctx.fill(x1, rowY, rightX, rowY + 1, fill);
+
+            // Borde superior e inferior (grosor 2px como en la referencia)
+            if (dy < 2 || dy >= h - 2) {
+                ctx.fill(x1, rowY, rightX, rowY + 1, border);
+            } else {
+                // Borde derecho diagonal/vertical (2px)
+                ctx.fill(rightX - 2, rowY, rightX, rowY + 1, border);
+            }
+        }
+    }
+
+    private static void drawPokeball(DrawContext ctx, int cx, int cy, int r, boolean selected) {
+        int ring = selected ? PANEL_BORDER_ACTIVE : 0xFF1F2227;
+        int top = 0xFFD93829;
+        int bottom = 0xFFF3F4F6;
+        int band = 0xFF1F2227;
+
+        for (int dy = -r; dy <= r; dy++) {
+            int outer = (int) Math.sqrt(r * r - dy * dy);
+            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, ring);
+
+            int ri = r - 2;
+            if (Math.abs(dy) <= ri) {
+                int inner = (int) Math.sqrt(ri * ri - dy * dy);
+                int c;
+                if (Math.abs(dy) <= 1) {
+                    c = band;
+                } else {
+                    c = dy < 0 ? top : bottom;
+                }
+                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
+            }
+        }
+
+        // Botón central de la Pokébola
+        ctx.fill(cx - 3, cy - 3, cx + 4, cy + 4, band);
+        ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, bottom);
+    }
+
+    private static void drawEmptyBall(DrawContext ctx, int cx, int cy, int r) {
+        for (int dy = -r; dy <= r; dy++) {
+            int outer = (int) Math.sqrt(r * r - dy * dy);
+            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, EMPTY_RING);
+
+            int ri = r - 2;
+            if (Math.abs(dy) <= ri) {
+                int inner = (int) Math.sqrt(ri * ri - dy * dy);
+                int c = Math.abs(dy) <= 1 ? EMPTY_RING : EMPTY_FILL;
+                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
+            }
+        }
     }
 
     private static void drawSprite(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy) {
