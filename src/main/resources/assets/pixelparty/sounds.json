@@ -1,0 +1,10 @@
+{
+  "level_up": {
+    "sounds": [
+      {
+        "name": "pixelparty:level_up",
+        "stream": false
+      }
+    ]
+  }
+}
