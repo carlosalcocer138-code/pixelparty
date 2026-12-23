@@ -4,38 +4,27 @@ import com.cobblemon.mod.common.client.CobblemonClient;
 import com.cobblemon.mod.common.client.storage.ClientParty;
 import com.cobblemon.mod.common.pokemon.Gender;
 import com.cobblemon.mod.common.pokemon.Pokemon;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.List;
 
 public final class PartyHudRenderer {
 
-    private static final int BACKING_W = 20;
-    private static final int SLOT_H = 31;
-    private static final int BALL_R = 12;
-    private static final int PANEL_H = 24;
-    private static final int PANEL_W = 112;
-    private static final int CHAMFER = 6;
-    private static final int SPRITE_SIZE = 20;
+    private static final int MARGIN_X = 4;
+    private static final int SLOT_H = 34;
+    private static final int RADIUS = 15;
+    private static final int PANEL_W = 106;
+    private static final int PANEL_H = 26;
+    private static final int SPRITE_SIZE = 40;
 
-    private static final int BACKING_BLACK = 0xE0141619;
-    private static final int PANEL_FILL = 0xB85C6066;
-    private static final int PANEL_FILL_ACTIVE = 0xC86A7480;
-    private static final int PANEL_BORDER = 0xE622252A;
-    private static final int SELECTED_GLOW = 0x9938BDF8;
-    private static final int SELECTED_CORE = 0xAA7DD3FC;
-    private static final int TEXT_MAIN = 0xFFFFFFFF;
-    private static final int TEXT_SUB = 0xFFE5E7EB;
-    private static final int MALE_COLOR = 0xFF38BDF8;
-    private static final int FEMALE_COLOR = 0xFFE879F9;
-    private static final int EMPTY_BALL = 0xFF71767D;
-    private static final int EMPTY_LINE = 0xFF3A3F46;
+    private static final int RED = 0xFFD8352A;
+    private static final int WHITE = 0xFFF2F2F2;
+    private static final int DARK = 0xFF1E1E1E;
+    private static final int GREY = 0xFF6B6B6B;
+    private static final int PANEL_BG = 0xA0000000;
 
     private PartyHudRenderer() {}
 
@@ -44,218 +33,74 @@ public final class PartyHudRenderer {
         if (mc.player == null || mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud()) return;
         if (CobblemonClient.INSTANCE.getBattle() != null) return;
 
-        hideCobblemonPartyOverlay();
-
-        ClientParty party = CobblemonClient.INSTANCE.getStorage().getParty();
+        ClientParty party = CobblemonClient.INSTANCE.getStorage().getMyParty();
         List<Pokemon> slots = party.getSlots();
-        int selectedIndex = resolveSelectedSlot(slots.size());
 
-        int totalH = 6 * SLOT_H;
-        int startY = (mc.getWindow().getScaledHeight() - totalH) / 2;
-
-        RenderSystem.enableBlend();
-        ctx.fill(0, startY - 4, BACKING_W, startY + totalH + 4, BACKING_BLACK);
+        int total = 6 * SLOT_H;
+        int startY = (mc.getWindow().getScaledHeight() - total) / 2;
 
         for (int i = 0; i < 6; i++) {
             Pokemon p = i < slots.size() ? slots.get(i) : null;
-            boolean selected = (p != null && i == selectedIndex);
-            int cx = 14;
+            int cx = MARGIN_X + RADIUS;
             int cy = startY + i * SLOT_H + SLOT_H / 2;
-            drawSlot(ctx, mc.textRenderer, p, cx, cy, selected);
+            drawSlot(ctx, mc.textRenderer, p, cx, cy);
         }
     }
 
-    private static void hideCobblemonPartyOverlay() {
-        try {
-            Class<?> overlayClass = Class.forName("com.cobblemon.mod.common.client.gui.PartyOverlay");
-            Object instance = null;
-            try {
-                Field instField = overlayClass.getField("INSTANCE");
-                instance = instField.get(null);
-            } catch (NoSuchFieldException ignored) {}
-
-            for (String fieldName : new String[]{"passed", "hidden", "isHidden"}) {
-                try {
-                    Field f = overlayClass.getDeclaredField(fieldName);
-                    f.setAccessible(true);
-                    if (f.getType() == boolean.class) {
-                        f.setBoolean(instance, true);
-                    }
-                } catch (NoSuchFieldException ignored) {}
-            }
-
-            Object client = CobblemonClient.INSTANCE;
-            Method getOverlay = client.getClass().getMethod("getPartyOverlay");
-            Object overlay = getOverlay.invoke(client);
-            if (overlay != null) {
-                for (String fieldName : new String[]{"passed", "hidden", "isHidden"}) {
-                    try {
-                        Field f = overlay.getClass().getDeclaredField(fieldName);
-                        f.setAccessible(true);
-                        if (f.getType() == boolean.class) {
-                            f.setBoolean(overlay, true);
-                        }
-                    } catch (NoSuchFieldException ignored) {}
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int resolveSelectedSlot(int partySize) {
-        if (partySize <= 0) return -1;
-        try {
-            Class<?> overlayClass = Class.forName("com.cobblemon.mod.common.client.gui.PartyOverlay");
-            Object instance = null;
-            try {
-                Field instField = overlayClass.getField("INSTANCE");
-                instance = instField.get(null);
-            } catch (NoSuchFieldException ignored) {}
-
-            for (String name : new String[]{"getSelectedIndex", "getSelectedSlot", "getCurrentSlot"}) {
-                try {
-                    Method m = overlayClass.getMethod(name);
-                    Object res = m.invoke(instance);
-                    if (res instanceof Integer idx && idx >= 0 && idx < partySize) {
-                        return idx;
-                    }
-                } catch (NoSuchMethodException ignored) {}
-            }
-
-            for (String fieldName : new String[]{"selectedIndex", "selectedSlot", "currentSlot"}) {
-                try {
-                    Field f = overlayClass.getDeclaredField(fieldName);
-                    f.setAccessible(true);
-                    Object res = f.get(instance);
-                    if (res instanceof Integer idx && idx >= 0 && idx < partySize) {
-                        return idx;
-                    }
-                } catch (NoSuchFieldException ignored) {}
-            }
-        } catch (Throwable ignored) {}
-        return PartySelection.getSelectedIndex(partySize);
-    }
-
-    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy, boolean selected) {
+    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy) {
         if (p == null) {
-            drawEmptyPokeball(ctx, cx, cy, BALL_R - 2);
+            drawBall(ctx, cx, cy, RADIUS, true);
             return;
         }
 
-        int panelLeft = cx + 2;
-        int panelTop = cy - PANEL_H / 2;
-        int panelRight = panelLeft + PANEL_W;
-        int panelBottom = panelTop + PANEL_H;
+        int px = cx + RADIUS - 4;
+        int py = cy - PANEL_H / 2;
+        ctx.fill(px, py, px + PANEL_W + 4, py + PANEL_H, PANEL_BG);
 
-        drawChamferedPanel(ctx, panelLeft, panelTop, panelRight, panelBottom, CHAMFER,
-                selected ? PANEL_FILL_ACTIVE : PANEL_FILL, PANEL_BORDER);
-        drawPokeball(ctx, cx, cy, BALL_R, selected);
+        drawBall(ctx, cx, cy, RADIUS, false);
         drawSprite(ctx, font, p, cx, cy);
+        int tx = cx + RADIUS + 2;
 
-        int tx = cx + BALL_R + 5;
         String name = p.getSpecies().getTranslatedName().getString();
         int nameX = tx;
         if (p.getShiny()) {
-            ctx.drawText(font, "★", nameX, panelTop + 3, 0xFFFACC15, true);
+            ctx.drawText(font, "★", nameX, py + 3, 0xFFFFD700, true);
             nameX += font.getWidth("★") + 1;
         }
-        ctx.drawText(font, name, nameX, panelTop + 3, TEXT_MAIN, true);
+        ctx.drawText(font, name, nameX, py + 3, 0xFFFFFFFF, true);
 
         Gender g = p.getGender();
-        int genderX = nameX + font.getWidth(name) + 3;
         if (g == Gender.MALE) {
-            ctx.drawText(font, "♂", genderX, panelTop + 3, MALE_COLOR, true);
+            ctx.drawText(font, "♂", nameX + font.getWidth(name) + 3, py + 3, 0xFF55AAFF, true);
         } else if (g == Gender.FEMALE) {
-            ctx.drawText(font, "♀", genderX, panelTop + 3, FEMALE_COLOR, true);
+            ctx.drawText(font, "♀", nameX + font.getWidth(name) + 3, py + 3, 0xFFFF77CC, true);
         }
 
         int hp = p.getCurrentHealth();
         int max = Math.max(1, p.getMaxHealth());
-        String info = hp <= 0
-                ? "Lvl: " + p.getLevel() + " (Debilitado)"
-                : "Lvl: " + p.getLevel() + " PS: " + hp + "/" + max;
-
         ctx.getMatrices().push();
-        ctx.getMatrices().scale(0.85f, 0.85f, 1f);
-        ctx.drawText(font, info, (int) (tx / 0.85f), (int) ((panelTop + 14) / 0.85f),
-                hp <= 0 ? 0xFFFCA5A5 : TEXT_SUB, true);
+        ctx.getMatrices().scale(0.75f, 0.75f, 1f);
+        String info = "Lvl: " + p.getLevel() + "  HP: " + hp + "/" + max;
+        ctx.drawText(font, info, (int) (tx / 0.75f), (int) ((py + 14) / 0.75f), 0xFFDDDDDD, true);
         ctx.getMatrices().pop();
-    }
 
-    private static void drawChamferedPanel(DrawContext ctx, int x1, int y1, int x2, int y2, int cut, int fill, int border) {
-        int h = y2 - y1;
-        for (int dy = 0; dy < h; dy++) {
-            int rowY = y1 + dy;
-            int rightX = dy < cut ? (x2 - (cut - dy)) : x2;
-
-            ctx.fill(x1, rowY, rightX, rowY + 1, fill);
-
-            if (dy < 2 || dy >= h - 2) {
-                ctx.fill(x1, rowY, rightX, rowY + 1, border);
-            } else {
-                ctx.fill(rightX - 2, rowY, rightX, rowY + 1, border);
-            }
-        }
-    }
-
-    private static void drawPokeball(DrawContext ctx, int cx, int cy, int r, boolean selected) {
-        int ring = 0xFF1F2227;
-        int top = 0xFFD93829;
-        int bottom = 0xFFF3F4F6;
-
-        if (selected) {
-            int gr = r + 3;
-            for (int dy = -gr; dy <= gr; dy++) {
-                int span = (int) Math.sqrt(gr * gr - dy * dy);
-                ctx.fill(cx - span, cy + dy, cx + span + 1, cy + dy + 1, SELECTED_GLOW);
-            }
-        }
-
-        for (int dy = -r; dy <= r; dy++) {
-            int outer = (int) Math.sqrt(r * r - dy * dy);
-            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, ring);
-
-            int ri = r - 2;
-            if (Math.abs(dy) <= ri) {
-                int inner = (int) Math.sqrt(ri * ri - dy * dy);
-                int c;
-                if (Math.abs(dy) <= 1) {
-                    c = ring;
-                } else if (selected && dy < 0) {
-                    c = SELECTED_CORE;
-                } else {
-                    c = dy < 0 ? top : bottom;
-                }
-                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
-            }
-        }
-
-        ctx.fill(cx - 2, cy - 2, cx + 3, cy + 3, ring);
-        ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, bottom);
-    }
-
-    private static void drawEmptyPokeball(DrawContext ctx, int cx, int cy, int r) {
-        for (int dy = -r; dy <= r; dy++) {
-            int outer = (int) Math.sqrt(r * r - dy * dy);
-            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, EMPTY_BALL);
-
-            int ri = r - 2;
-            if (Math.abs(dy) <= ri) {
-                int inner = (int) Math.sqrt(ri * ri - dy * dy);
-                int c = Math.abs(dy) <= 1 ? EMPTY_LINE : 0xFF525860;
-                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
-            }
-        }
-        ctx.fill(cx - 2, cy - 2, cx + 3, cy + 3, EMPTY_LINE);
+        int barX = tx;
+        int barY = py + 21;
+        int barW = PANEL_W - RADIUS - 8;
+        float ratio = Math.min(1f, (float) hp / max);
+        int color = ratio > 0.5f ? 0xFF4CD04C : ratio > 0.2f ? 0xFFE8C32E : 0xFFD83A3A;
+        ctx.fill(barX, barY, barX + barW, barY + 2, 0xFF303030);
+        ctx.fill(barX, barY, barX + (int) (barW * ratio), barY + 2, color);
     }
 
     private static void drawSprite(DrawContext ctx, TextRenderer font, Pokemon p, int cx, int cy) {
         SpriteCache.Sprite s = SpriteCache.resolve(p);
-        if (s == null || s.id() == null) {
-            ctx.drawCenteredTextWithShadow(font, "?", cx, cy - 4, TEXT_MAIN);
+        if (s == null) {
+            ctx.drawCenteredTextWithShadow(font, "?", cx, cy - 4, 0xFFFFFFFF);
             return;
         }
-        int x = Math.round(cx - SPRITE_SIZE / 2f);
-        int y = Math.round(cy - SPRITE_SIZE / 2f) - 1;
+        int x = cx - SPRITE_SIZE / 2;
+        int y = cy - SPRITE_SIZE / 2;
         ctx.drawTexture(
                 s.id(),
                 x, y,
@@ -264,5 +109,23 @@ public final class PartyHudRenderer {
                 s.width(), s.height(),
                 s.width(), s.height()
         );
+    }
+
+    private static void drawBall(DrawContext ctx, int cx, int cy, int r, boolean empty) {
+        int top = empty ? GREY : RED;
+        int bottom = empty ? 0xFF4A4A4A : WHITE;
+        for (int dy = -r; dy <= r; dy++) {
+            int outer = (int) Math.sqrt(r * r - dy * dy);
+            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, DARK);
+
+            int ri = r - 2;
+            if (Math.abs(dy) <= ri) {
+                int inner = (int) Math.sqrt(ri * ri - dy * dy);
+                int c = Math.abs(dy) <= 1 ? DARK : (dy < 0 ? top : bottom);
+                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
+            }
+        }
+        ctx.fill(cx - 2, cy - 2, cx + 3, cy + 3, DARK);
+        ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, empty ? GREY : WHITE);
     }
 }
