@@ -16,16 +16,14 @@ import java.util.List;
 
 public final class PartyHudRenderer {
 
-    // Proporciones compactas (más cercanas a la captura de referencia)
     private static final int BACKING_W = 20;
     private static final int SLOT_H = 31;
     private static final int BALL_R = 12;
     private static final int PANEL_H = 24;
     private static final int PANEL_W = 112;
     private static final int CHAMFER = 6;
-    private static final int SPRITE_SIZE = 24;
+    private static final int SPRITE_SIZE = 20;
 
-    // Colores
     private static final int BACKING_BLACK = 0xE0141619;
     private static final int PANEL_FILL = 0xB85C6066;
     private static final int PANEL_FILL_ACTIVE = 0xC86A7480;
@@ -46,6 +44,8 @@ public final class PartyHudRenderer {
         if (mc.player == null || mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud()) return;
         if (CobblemonClient.INSTANCE.getBattle() != null) return;
 
+        hideCobblemonPartyOverlay();
+
         ClientParty party = CobblemonClient.INSTANCE.getStorage().getParty();
         List<Pokemon> slots = party.getSlots();
         int selectedIndex = resolveSelectedSlot(slots.size());
@@ -54,8 +54,6 @@ public final class PartyHudRenderer {
         int startY = (mc.getWindow().getScaledHeight() - totalH) / 2;
 
         RenderSystem.enableBlend();
-
-        // Barra negra vertical de fondo
         ctx.fill(0, startY - 4, BACKING_W, startY + totalH + 4, BACKING_BLACK);
 
         for (int i = 0; i < 6; i++) {
@@ -65,6 +63,42 @@ public final class PartyHudRenderer {
             int cy = startY + i * SLOT_H + SLOT_H / 2;
             drawSlot(ctx, mc.textRenderer, p, cx, cy, selected);
         }
+    }
+
+    private static void hideCobblemonPartyOverlay() {
+        try {
+            Class<?> overlayClass = Class.forName("com.cobblemon.mod.common.client.gui.PartyOverlay");
+            Object instance = null;
+            try {
+                Field instField = overlayClass.getField("INSTANCE");
+                instance = instField.get(null);
+            } catch (NoSuchFieldException ignored) {}
+
+            for (String fieldName : new String[]{"passed", "hidden", "isHidden"}) {
+                try {
+                    Field f = overlayClass.getDeclaredField(fieldName);
+                    f.setAccessible(true);
+                    if (f.getType() == boolean.class) {
+                        f.setBoolean(instance, true);
+                    }
+                } catch (NoSuchFieldException ignored) {}
+            }
+
+            Object client = CobblemonClient.INSTANCE;
+            Method getOverlay = client.getClass().getMethod("getPartyOverlay");
+            Object overlay = getOverlay.invoke(client);
+            if (overlay != null) {
+                for (String fieldName : new String[]{"passed", "hidden", "isHidden"}) {
+                    try {
+                        Field f = overlay.getClass().getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        if (f.getType() == boolean.class) {
+                            f.setBoolean(overlay, true);
+                        }
+                    } catch (NoSuchFieldException ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static int resolveSelectedSlot(int partySize) {
@@ -112,17 +146,11 @@ public final class PartyHudRenderer {
         int panelRight = panelLeft + PANEL_W;
         int panelBottom = panelTop + PANEL_H;
 
-        // Placa gris compacta con chaflán diagonal
         drawChamferedPanel(ctx, panelLeft, panelTop, panelRight, panelBottom, CHAMFER,
                 selected ? PANEL_FILL_ACTIVE : PANEL_FILL, PANEL_BORDER);
-
-        // Pokébola + halo azul celeste si está seleccionado
         drawPokeball(ctx, cx, cy, BALL_R, selected);
-
-        // Sprite del Pokémon
         drawSprite(ctx, font, p, cx, cy);
 
-        // Nombre + género
         int tx = cx + BALL_R + 5;
         String name = p.getSpecies().getTranslatedName().getString();
         int nameX = tx;
@@ -140,7 +168,6 @@ public final class PartyHudRenderer {
             ctx.drawText(font, "♀", genderX, panelTop + 3, FEMALE_COLOR, true);
         }
 
-        // Nivel y PS / Debilitado
         int hp = p.getCurrentHealth();
         int max = Math.max(1, p.getMaxHealth());
         String info = hp <= 0
@@ -175,7 +202,6 @@ public final class PartyHudRenderer {
         int top = 0xFFD93829;
         int bottom = 0xFFF3F4F6;
 
-        // Halo azul celeste detrás de la Pokébola activa
         if (selected) {
             int gr = r + 3;
             for (int dy = -gr; dy <= gr; dy++) {
@@ -228,8 +254,8 @@ public final class PartyHudRenderer {
             ctx.drawCenteredTextWithShadow(font, "?", cx, cy - 4, TEXT_MAIN);
             return;
         }
-        int x = cx - SPRITE_SIZE / 2;
-        int y = cy - SPRITE_SIZE / 2;
+        int x = Math.round(cx - SPRITE_SIZE / 2f);
+        int y = Math.round(cy - SPRITE_SIZE / 2f) - 1;
         ctx.drawTexture(
                 s.id(),
                 x, y,
