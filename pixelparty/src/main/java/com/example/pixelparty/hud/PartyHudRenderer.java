@@ -16,24 +16,24 @@ import java.util.List;
 
 public final class PartyHudRenderer {
 
-    private static final int MARGIN_X = 6;
-    private static final int SLOT_H = 36;
-    private static final int RADIUS = 14;
-    private static final int PANEL_W = 116;
-    private static final int PANEL_H = 28;
-    private static final int SPRITE_SIZE = 40;
+    private static final int MARGIN_X = 8;
+    private static final int SLOT_GAP = 4;
+    private static final int CARD_W = 132;
+    private static final int CARD_H = 30;
+    private static final int ICON_BOX = 26;
+    private static final int SPRITE_SIZE = 28;
 
-    // Paleta consola portátil
-    private static final int CONSOLE_BG = 0xD811151C;
-    private static final int CONSOLE_ACTIVE_BG = 0xF017222B;
-    private static final int BEZEL_IDLE = 0xFF2D3542;
-    private static final int BEZEL_ACTIVE = 0xFF38BDF8;
-    private static final int ACCENT_CYAN = 0xFF38BDF8;
-    private static final int ACCENT_MINT = 0xFF34D399;
+    // Paleta oscura minimalista estilo consola moderna
+    private static final int BG_IDLE = 0xB810141A;
+    private static final int BG_ACTIVE = 0xDC16202A;
+    private static final int ICON_BG_IDLE = 0xCC181E27;
+    private static final int ICON_BG_ACTIVE = 0xEE1C2B38;
+    private static final int BORDER_IDLE = 0x55FFFFFF;
+    private static final int ACCENT = 0xFF38BDF8;
+    private static final int EMPTY_BG = 0x5510141A;
+    private static final int EMPTY_BORDER = 0x33FFFFFF;
     private static final int TEXT_MAIN = 0xFFF8FAFC;
-    private static final int TEXT_SUB = 0xFF94A3B8;
-    private static final int BALL_SHELL = 0xFF1E242D;
-    private static final int BALL_EMPTY = 0xFF151920;
+    private static final int TEXT_SUB = 0xFFB0BAC5;
 
     private PartyHudRenderer() {}
 
@@ -46,16 +46,16 @@ public final class PartyHudRenderer {
         List<Pokemon> slots = party.getSlots();
         int selectedIndex = resolveSelectedSlot(slots.size());
 
-        int total = 6 * SLOT_H;
-        int startY = (mc.getWindow().getScaledHeight() - total) / 2;
+        int totalH = 6 * CARD_H + 5 * SLOT_GAP;
+        int startY = (mc.getWindow().getScaledHeight() - totalH) / 2;
 
         RenderSystem.enableBlend();
         for (int i = 0; i < 6; i++) {
             Pokemon p = i < slots.size() ? slots.get(i) : null;
             boolean selected = (p != null && i == selectedIndex);
-            int cx = MARGIN_X + RADIUS + (selected ? 7 : 0);
-            int cy = startY + i * SLOT_H + SLOT_H / 2;
-            drawSlot(ctx, mc.textRenderer, p, i, cx, cy, selected);
+            int x = MARGIN_X + (selected ? 5 : 0);
+            int y = startY + i * (CARD_H + SLOT_GAP);
+            drawSlot(ctx, mc.textRenderer, p, x, y, selected);
         }
     }
 
@@ -93,84 +93,77 @@ public final class PartyHudRenderer {
         return PartySelection.getSelectedIndex(partySize);
     }
 
-    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int index, int cx, int cy, boolean selected) {
+    private static void drawSlot(DrawContext ctx, TextRenderer font, Pokemon p, int x, int y, boolean selected) {
         if (p == null) {
-            drawBall(ctx, cx, cy, RADIUS - 3, true, false);
+            // Slot vacío compacto y discreto
+            int ex = x;
+            int ey = y + (CARD_H - 18) / 2;
+            ctx.fill(ex, ey, ex + 18, ey + 18, EMPTY_BG);
+            drawRectBorder(ctx, ex, ey, ex + 18, ey + 18, EMPTY_BORDER);
+            ctx.fill(ex + 6, ey + 8, ex + 12, ey + 10, 0x33FFFFFF);
             return;
         }
 
-        int px = cx + RADIUS - 1;
-        int py = cy - PANEL_H / 2;
-        int panelRight = px + PANEL_W;
-        int panelBottom = py + PANEL_H;
+        int right = x + CARD_W;
+        int bottom = y + CARD_H;
 
-        // Sombra dura de consola + cuerpo
-        ctx.fill(px + 2, py + 2, panelRight + 2, panelBottom + 2, 0x88000000);
-        ctx.fill(px, py, panelRight, panelBottom, selected ? CONSOLE_ACTIVE_BG : CONSOLE_BG);
+        // Sombra suave
+        ctx.fill(x + 1, y + 1, right + 1, bottom + 1, 0x44000000);
+        // Fondo principal
+        ctx.fill(x, y, right, bottom, selected ? BG_ACTIVE : BG_IDLE);
+        // Borde fino
+        drawRectBorder(ctx, x, y, right, bottom, selected ? ACCENT : BORDER_IDLE);
 
-        // Barra lateral de selección (estilo Switch / OLED)
-        int barColor = selected ? ACCENT_CYAN : 0xFF334155;
-        ctx.fill(px, py, px + 4, panelBottom, barColor);
-        drawRectBorder(ctx, px, py, panelRight, panelBottom, selected ? BEZEL_ACTIVE : BEZEL_IDLE);
-
+        // Barra vertical de selección en el borde izquierdo
         if (selected) {
-            ctx.drawText(font, "▶", cx - RADIUS - 8, cy - 4, ACCENT_CYAN, true);
+            ctx.fill(x, y, x + 3, bottom, ACCENT);
         }
 
-        // Cápsula circular
-        drawBall(ctx, cx, cy, RADIUS, false, selected);
-        drawSprite(ctx, font, p, cx, cy);
+        // Contenedor del icono
+        int iconX = x + 4;
+        int iconY = y + (CARD_H - ICON_BOX) / 2;
+        ctx.fill(iconX, iconY, iconX + ICON_BOX, iconY + ICON_BOX, selected ? ICON_BG_ACTIVE : ICON_BG_IDLE);
+        drawSprite(ctx, font, p, iconX + ICON_BOX / 2, iconY + ICON_BOX / 2);
 
-        int tx = cx + RADIUS + 8;
-
-        // Índice de slot tipo consola (01, 02...) + nombre
-        String slotTag = String.format("%02d", index + 1);
-        ctx.getMatrices().push();
-        ctx.getMatrices().scale(0.7f, 0.7f, 1f);
-        ctx.drawText(font, slotTag, (int) ((px + 6) / 0.7f), (int) ((py + 3) / 0.7f), selected ? ACCENT_CYAN : TEXT_SUB, true);
-        ctx.getMatrices().pop();
+        // Zona de texto (bien separada del icono, sin nada encimado)
+        int tx = iconX + ICON_BOX + 6;
 
         String name = p.getSpecies().getTranslatedName().getString();
         int nameX = tx;
         if (p.getShiny()) {
-            ctx.drawText(font, "★", nameX, py + 3, 0xFFFACC15, true);
+            ctx.drawText(font, "★", nameX, y + 4, 0xFFFACC15, true);
             nameX += font.getWidth("★") + 2;
         }
-        ctx.drawText(font, name, nameX, py + 3, TEXT_MAIN, true);
+        ctx.drawText(font, name, nameX, y + 4, TEXT_MAIN, true);
 
         Gender g = p.getGender();
-        int genderX = nameX + font.getWidth(name) + 4;
+        int genderX = nameX + font.getWidth(name) + 3;
         if (g == Gender.MALE) {
-            ctx.drawText(font, "♂", genderX, py + 3, 0xFF60A5FA, true);
+            ctx.drawText(font, "♂", genderX, y + 4, 0xFF60A5FA, true);
         } else if (g == Gender.FEMALE) {
-            ctx.drawText(font, "♀", genderX, py + 3, 0xFFF472B6, true);
+            ctx.drawText(font, "♀", genderX, y + 4, 0xFFF472B6, true);
         }
 
-        // Nivel y HP
+        // Nivel a la derecha arriba (pequeño)
         int hp = p.getCurrentHealth();
         int max = Math.max(1, p.getMaxHealth());
+        String lvl = "Nv." + p.getLevel();
         ctx.getMatrices().push();
         ctx.getMatrices().scale(0.75f, 0.75f, 1f);
-        String info = "Nv." + p.getLevel() + "  " + hp + "/" + max;
-        ctx.drawText(font, info, (int) (tx / 0.75f), (int) ((py + 14) / 0.75f), TEXT_SUB, true);
+        int lvlW = font.getWidth(lvl);
+        ctx.drawText(font, lvl, (int) ((right - 6) / 0.75f) - lvlW, (int) ((y + 5) / 0.75f), TEXT_SUB, true);
+        ctx.drawText(font, hp + "/" + max + " HP", (int) (tx / 0.75f), (int) ((y + 15) / 0.75f), TEXT_SUB, true);
         ctx.getMatrices().pop();
 
-        // Barra de HP segmentada (10 segmentos)
-        int segs = 10;
-        int gap = 1;
+        // Barra de HP limpia y continua
         int barX = tx;
-        int barY = py + 23;
-        int totalW = panelRight - tx - 6;
-        int segW = Math.max(2, (totalW - gap * (segs - 1)) / segs);
+        int barY = y + CARD_H - 6;
+        int barW = right - tx - 6;
         float ratio = Math.max(0f, Math.min(1f, (float) hp / max));
-        int lit = Math.round(ratio * segs);
-        int activeSegColor = ratio > 0.5f ? ACCENT_MINT : ratio > 0.2f ? 0xFFFACC15 : 0xFFEF4444;
+        int hpColor = ratio > 0.5f ? 0xFF34D399 : ratio > 0.2f ? 0xFFFACC15 : 0xFFEF4444;
 
-        for (int s = 0; s < segs; s++) {
-            int sx = barX + s * (segW + gap);
-            int color = s < lit ? activeSegColor : 0xFF1E293B;
-            ctx.fill(sx, barY, sx + segW, barY + 3, color);
-        }
+        ctx.fill(barX, barY, barX + barW, barY + 3, 0xFF1E293B);
+        ctx.fill(barX, barY, barX + (int) (barW * ratio), barY + 3, hpColor);
     }
 
     private static void drawRectBorder(DrawContext ctx, int x1, int y1, int x2, int y2, int color) {
@@ -196,25 +189,5 @@ public final class PartyHudRenderer {
                 s.width(), s.height(),
                 s.width(), s.height()
         );
-    }
-
-    private static void drawBall(DrawContext ctx, int cx, int cy, int r, boolean empty, boolean selected) {
-        int top = empty ? BALL_EMPTY : (selected ? ACCENT_CYAN : 0xFFDC2626);
-        int bottom = empty ? 0xFF101318 : 0xFFE2E8F0;
-        int ring = selected ? ACCENT_CYAN : BALL_SHELL;
-
-        for (int dy = -r; dy <= r; dy++) {
-            int outer = (int) Math.sqrt(r * r - dy * dy);
-            ctx.fill(cx - outer, cy + dy, cx + outer + 1, cy + dy + 1, ring);
-
-            int ri = r - 2;
-            if (Math.abs(dy) <= ri) {
-                int inner = (int) Math.sqrt(ri * ri - dy * dy);
-                int c = Math.abs(dy) <= 1 ? BALL_SHELL : (dy < 0 ? top : bottom);
-                ctx.fill(cx - inner, cy + dy, cx + inner + 1, cy + dy + 1, c);
-            }
-        }
-        ctx.fill(cx - 2, cy - 2, cx + 3, cy + 3, ring);
-        ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, empty ? BALL_EMPTY : TEXT_MAIN);
     }
 }
